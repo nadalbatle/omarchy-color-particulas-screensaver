@@ -6,7 +6,7 @@ A screensaver for [Omarchy](https://omarchy.org) in the spirit of the Amiga demo
 
 There are 24 figures: a winding tunnel, times tables on a circle, the Hopf fibration, a twister, nested squares, tesseracts, a Lissajous curve, moiré circles, a Maurer rose, hyperboloids, a De Jong attractor, a twisted torus, logarithmic spirals, a cube of dots, a rosette, the superformula, vibrating strings, an envelope of circles, a Klein bottle, phyllotaxis, a harmonograph, a membrane, a wound torus and spherical harmonics.
 
-Between each figure and the next, the particles rebuild the Omarchy wordmark letter by letter, with the whole range of colors rolling across it. Every figure gets its own light, its own distortion and its own way of spreading the color at random, and leaves trails behind. The order changes every time.
+Between each figure and the next, the particles rebuild the Omarchy wordmark letter by letter, with the whole range of colors rolling across it. Once it is built, the letters turn on their own upright axis, one after another from left to right. Every figure gets its own light, its own distortion and its own way of spreading the color at random, and leaves trails behind. The order changes every time.
 
 ## The color
 
@@ -68,7 +68,7 @@ None beyond Omarchy itself. It makes no network requests. The plugin runs one co
 
 ## Changing it
 
-- The figures are in `figure()` in `particles.vert`, one branch each; the distortions are in `bend()` and the lights in `glow()`.
+- The figures are in `figure()` in `particles.vert`, one branch each; the distortions are in `bend()`, the lights in `glow()` and the turning letters in `spin()`.
 - The ways of spreading the color are in `paint()`, also in `particles.vert`; the rainbow for grey themes is in `rainbow()` in `Screensaver.qml`.
 - `Screensaver.qml` loads the compiled `.qsb` files, so run `./build-shaders.sh` after editing a shader.
 

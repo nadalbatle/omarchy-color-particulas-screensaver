@@ -13,9 +13,10 @@ Item {
   property int level: 4
   property int fps: [24, 30, 30, 60, 60][level]
   readonly property int echoes: [0, 2, 6, 3, 6][level]
-  // A lap is 24 rounds of 20 s, each a figure and then the wordmark. It starts on the wordmark.
-  readonly property real lap: 480
-  readonly property real elapsed: time + lap - 3
+  // A lap is 24 rounds of 24 s, each a figure and then the wordmark, whose letters turn
+  // one after another. It starts on the wordmark, just before the first one turns.
+  readonly property real lap: 576
+  readonly property real elapsed: time + lap - 8.2
   readonly property real clock: elapsed % lap
   // The order of the figures and their effects change every time, and on every lap.
   property real chance: Math.random() * 40

@@ -16,8 +16,8 @@ layout(binding = 1) uniform sampler2D letters;
 
 const float TAU = 6.2831853;
 const float COUNT = 24000.;
-// Each round of 20 s is a figure and then the wordmark.
-const float ROUND = 20.;
+// Each round of 24 s is a figure and then the wordmark.
+const float ROUND = 24.;
 const float FIGURE = 13.;
 const float SCENES = 48.;
 const float LOOP = SCENES * .5 * ROUND;
@@ -312,6 +312,32 @@ float glow(float s, float t, vec2 p, vec4 r, float i) {
   return min(light, 1.);
 }
 
+// The letter this particle belongs to: its number, and its middle across the wordmark.
+vec2 letter = vec2(0.);
+// 1 when it faces the front, 0 when it is edge on.
+float facing = 1.;
+
+vec2 whose(float x) {
+  const float edge[6] = float[6](.1235, .3273, .4631, .605, .709, .883);
+  const float middle[7] = float[7](.0555, .2286, .3952, .5309, .662, .806, .9445);
+  int k = 0;
+  while (k < 6 && x > edge[k]) k++;
+  return vec2(float(k), middle[k]);
+}
+
+// The letters turn on their own upright axis, one after another from left to right. Each
+// starts before the one ahead of it has finished. They have some depth only as they turn.
+vec3 spin(vec2 home, float t, vec4 r) {
+  float q = smoothstep(0., 1.8, t - 3. - letter.x * .75);
+  float axis = (letter.y - .5) * min(.8 * view.x / view.y, 1.9);
+  vec3 p = vec3(home.x - axis, home.y, (r.w - .5) * .05 * sin(q * TAU * .5));
+  p.xz = turn(p.xz, q * TAU);
+  facing = abs(cos(q * TAU));
+  p.xy *= 1.5 / (1.5 + p.z);
+  p.x += axis;
+  return p;
+}
+
 vec3 scene(float s, float t, float n, vec4 r, vec2 home) {
   float which = chosen(s);
   vec3 p;
@@ -320,8 +346,7 @@ vec3 scene(float s, float t, float n, vec4 r, vec2 home) {
     p.xy = bend(s, t, p.xy, r) * fit();
   } else {
     // The letters wave, like the text in a demo.
-    p = vec3(home + vec2(.02 * sin(t * .5), .028 * sin(home.x * 4.5 - t * 1.6) + .0012 * sin(t * 2. + r.x * TAU)), 0.);
-    p.xy = mix(p.xy, bend(s, t, p.xy, r), .5);
+    p = spin(home, t, r) + vec3(vec2(.02 * sin(t * .5), .028 * sin(home.x * 4.5 - t * 1.6) + .0012 * sin(t * 2. + r.x * TAU)), 0.);
   }
   return p;
 }
@@ -422,6 +447,7 @@ void main() {
   float letters_wide = min(.8 * view.x / view.y, 1.9);
   vec2 at = target(n), home = (at - .5) * vec2(letters_wide, letters_wide / 4.265168539325843);
 
+  letter = whose(at.x);
   vec4 now = place(when, n, r, home, at.x);
   vec2 p = now.xy;
   // Halos don't stretch, so they skip the second position.
@@ -451,6 +477,8 @@ void main() {
   shade = mix(shade, .7 + .3 * r.w, now.w);
   // While a light is on, the rest dims to let it show.
   shade = min(shade * mix(1., .55, e) + .75 * light, 1.);
+  // Edge on, a letter's dots pile up: each dims, so they don't add up to white.
+  shade *= mix(.09, 1., facing);
   shape = 0.;
 
   if (kind > 1.5) {
@@ -463,7 +491,7 @@ void main() {
     } else {                   // A halo around whatever is lit
       shape = 1.;
       stretch = vec2(light > .03 ? .017 : 0.);
-      shade = .16 * light;
+      shade = .16 * light * facing;
     }
   } else if (kind > .5) {      // An echo: the figure a moment ago, fading
     shade *= .55 * (1. - lag / .8) * mix(.5, .5 + dice(s, 7.), e);
