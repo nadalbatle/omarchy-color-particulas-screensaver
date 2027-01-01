@@ -13,14 +13,17 @@ Item {
   property int level: 4
   property int fps: [24, 30, 30, 60, 60][level]
   readonly property int echoes: [0, 2, 6, 3, 6][level]
-  // A lap is 24 rounds of 24 s, each a figure and then the wordmark, whose letters turn
-  // one after another. It starts on the wordmark, just before the first one turns.
+  // A lap is 24 rounds of 24 s, each a figure and then the wordmark, whose letters
+  // perform one after another. It starts on the wordmark, just before the first one does.
   readonly property real lap: 576
   readonly property real elapsed: time + lap - 8.2
   readonly property real clock: elapsed % lap
   // The order of the figures and their effects change every time, and on every lap.
   property real chance: Math.random() * 40
   readonly property real seed: chance + Math.floor(elapsed / lap) % 20 * 0.37
+
+  // The order of the letter effects.
+  readonly property real deal: chance * 0.3
 
   // Counts the frames that reach the display, without asking for any.
   Connections {
@@ -155,10 +158,11 @@ Item {
     property size view: Qt.size(width, height)
     property real clock: root.clock
     property real seed: root.seed
+    property real deal: root.deal
 
     anchors.fill: parent
     cullMode: ShaderEffect.NoCulling
-    mesh: GridMesh { resolution: Qt.size(8000 * 4 - 1, 1) }
+    mesh: GridMesh { resolution: Qt.size(8000 * 3 - 1, 1) }
     vertexShader: "particles.vert.qsb"
     fragmentShader: "particles.frag.qsb"
   }

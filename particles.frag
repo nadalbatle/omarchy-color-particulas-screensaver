@@ -9,7 +9,7 @@ layout(std140, binding = 0) uniform buf {
   vec4 ring0, ring1, ring2, ring3, ring4, ring5, ring6, ring7, ring8;
   vec4 top0, top1, top2, top3, top4, top5, top6, top7, top8, white;
   vec2 view;
-  float clock, first, stride, cover, seed, lag, kind;
+  float clock, first, stride, cover, seed, deal, lag, kind;
 };
 void main() {
   float d = length(offset), a;

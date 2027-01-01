@@ -10,7 +10,7 @@ layout(std140, binding = 0) uniform buf {
   vec4 ring0, ring1, ring2, ring3, ring4, ring5, ring6, ring7, ring8;
   vec4 top0, top1, top2, top3, top4, top5, top6, top7, top8, white;
   vec2 view;
-  float clock, first, stride, cover, seed, lag, kind;
+  float clock, first, stride, cover, seed, deal, lag, kind;
 };
 layout(binding = 1) uniform sampler2D letters;
 
@@ -24,6 +24,9 @@ const float LOOP = SCENES * .5 * ROUND;
 
 // On a narrow or portrait display the figures shrink to fit its width.
 float fit() { return min(1., view.x / view.y / 1.5); }
+
+// The width of the wordmark. The display is 1 high.
+float word_wide() { return min(.8 * view.x / view.y, 1.9); }
 
 // n as a count of whole groups of that size, and what is left over. Half a step in, so
 // a GPU that rounds a division down never puts a particle in the wrong group.
@@ -269,7 +272,7 @@ float effect(float s, float t) {
   return smoothstep(3., 4.4, t) * (1. - smoothstep(end - 1.2, end - .1, t));
 }
 
-// Distortions, one at random for each scene.
+// Distortions, one at random for each figure. The wordmark has its letter effects instead.
 vec2 bend(float s, float t, vec2 p, vec4 r) {
   float which = floor(dice(s, 3.) * 6.), d = length(p), e = effect(s, t);
   if (e <= 0.) return p;
@@ -280,8 +283,7 @@ vec2 bend(float s, float t, vec2 p, vec4 r) {
     p.x += e * .028 * sin(p.y * 16. + t * 3.2);
   } else if (which < 2.5) {    // Bass drum
     p *= 1. + e * .16 * exp(-4. * fract(t / 1.5));
-  } else if (which < 3.5) {    // A burst that falls back into place; never the wordmark, so it can be read
-    if (mod(s, 2.) > .5) return p;
+  } else if (which < 3.5) {    // A burst that falls back into place
     float blast = fract(t / 5.);
     p += e * (r.xy - .5) * .8 * smoothstep(0., .06, blast) * exp(-7. * blast);
   } else if (which < 4.5) {    // Whirlpool
@@ -314,7 +316,7 @@ float glow(float s, float t, vec2 p, vec4 r, float i) {
 
 // The letter this particle belongs to: its number, and its middle across the wordmark.
 vec2 letter = vec2(0.);
-// 1 when it faces the front, 0 when it is edge on.
+// How spread out its dots are: 1 when it faces the front, near 0 edge on or shrunk.
 float facing = 1.;
 
 vec2 whose(float x) {
@@ -325,17 +327,74 @@ vec2 whose(float x) {
   return vec2(float(k), middle[k]);
 }
 
-// The letters turn on their own upright axis, one after another from left to right. Each
-// starts before the one ahead of it has finished. They have some depth only as they turn.
-vec3 spin(vec2 home, float t, vec4 r) {
-  float q = smoothstep(0., 1.8, t - 3. - letter.x * .75);
-  float axis = (letter.y - .5) * min(.8 * view.x / view.y, 1.9);
-  vec3 p = vec3(home.x - axis, home.y, (r.w - .5) * .05 * sin(q * TAU * .5));
-  p.xz = turn(p.xz, q * TAU);
-  facing = abs(cos(q * TAU));
+// Each wordmark has one of twelve letter effects, and none comes back until all have
+// been. deal picks the order and, unlike seed, stays the same from lap to lap: a lap
+// shows every effect twice, so the next one carries on without repeating any.
+float trick(float s) {
+  float k = floor(fract(deal) * 4.), jump = k < .5 ? 1. : k < 1.5 ? 5. : k < 2.5 ? 7. : 11.;
+  return split(floor(s * .5) * jump + floor(deal), 12.).y;
+}
+
+// The letters perform one after another, from left to right, each starting before the one
+// ahead of it has finished. Every effect begins and ends with the letter in its place.
+vec3 perform(float which, vec2 home, float t, vec4 r) {
+  float q = smoothstep(0., 1.8, t - 3. - letter.x * .75), up = sin(q * TAU * .5), a = q * TAU;
+  facing = 1.;
+  if (q <= 0. || q >= 1.) return vec3(home, 0.);
+  // Everything is measured for a wordmark 1.42 wide, and scaled to the one on show.
+  const float tall = .1665;
+  float unit = word_wide() / 1.42, axis = (letter.y - .5) * 1.42;
+  vec3 p = vec3(home / unit - vec2(axis, 0.), 0.);
+  // Some depth, only while it moves.
+  float thick = (r.w - .5) * .05 * up;
+  if (which < .5) {            // A coin, on its upright axis
+    p.z = thick;
+    p.xz = turn(p.xz, a);
+    facing = abs(cos(a));
+  } else if (which < 1.5) {    // Head over heels
+    p.z = thick;
+    p.yz = turn(p.yz, a);
+    facing = abs(cos(a));
+  } else if (which < 2.5) {    // A wheel, smaller halfway so it clears its neighbors
+    p.xy = turn(p.xy, a) * (1. - .3 * up);
+    facing = 1. - .4 * up;
+  } else if (which < 3.5) {    // A jump, stretched in the air and squashed on landing
+    float squash = .3 * sin(a * 2.) * up;
+    p.x *= 1. - squash;
+    p.y = tall + (p.y - tall) * (1. + squash) - .2 * up;
+  } else if (which < 4.5) {    // Towards you and back
+    p.z = -.5 * up;
+  } else if (which < 5.5) {    // Bursts and comes together
+    p.xy += ray(r.x * TAU) * (.05 + .25 * r.y) * up;
+    p.z = (r.z - .5) * .4 * up;
+  } else if (which < 6.5) {    // Crumbles to a heap of sand and rises again
+    float fall = smoothstep(0., 1., clamp(up * 1.7 - .7 * r.x, 0., 1.));
+    vec2 heap = vec2((r.y + r.z - 1.) * .16, tall - .09 * r.w * (1. - abs(r.y + r.z - 1.)));
+    p.xy = mix(p.xy, heap, fall);
+    facing = 1. - .75 * fall;
+  } else if (which < 7.5) {    // A corkscrew: each row turns a little after the one above
+    float row = smoothstep(0., 1., clamp(q * 1.6 - .6 * (p.y / tall * .5 + .5), 0., 1.)) * TAU;
+    p.z = thick;
+    p.xz = turn(p.xz, row);
+    facing = abs(cos(row));
+  } else if (which < 8.5) {    // Jelly, swaying from its foot
+    p.x += (tall - p.y) * .55 * sin(a * 3.) * (1. - q) * smoothstep(0., .15, q);
+  } else if (which < 9.5) {    // A spinning ball
+    float lat = asin(clamp(p.y / tall, -1., 1.)), lon = TAU * r.x + a * 2.;
+    vec3 ball = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)) * .12;
+    p = mix(p, ball, smoothstep(0., .6, up));
+    facing = 1. - .45 * up;
+  } else if (which < 10.5) {   // Down the drain and back
+    float small = 1. - .93 * up;
+    p.xy = turn(p.xy, a + up * length(p.xy) * 14.) * small;
+    facing = small * small;
+  } else {                     // Cut in slices that slide apart
+    float slice = floor((p.y / tall * .5 + .5) * 7.);
+    p.x += (mod(slice, 2.) * 2. - 1.) * .11 * up * (.6 + .4 * sin(slice * 2.4));
+  }
   p.xy *= 1.5 / (1.5 + p.z);
   p.x += axis;
-  return p;
+  return vec3(p.xy * unit, p.z);
 }
 
 vec3 scene(float s, float t, float n, vec4 r, vec2 home) {
@@ -346,7 +405,7 @@ vec3 scene(float s, float t, float n, vec4 r, vec2 home) {
     p.xy = bend(s, t, p.xy, r) * fit();
   } else {
     // The letters wave, like the text in a demo.
-    p = spin(home, t, r) + vec3(vec2(.02 * sin(t * .5), .028 * sin(home.x * 4.5 - t * 1.6) + .0012 * sin(t * 2. + r.x * TAU)), 0.);
+    p = perform(trick(s), home, t, r) + vec3(vec2(.02 * sin(t * .5), .028 * sin(home.x * 4.5 - t * 1.6) + .0012 * sin(t * 2. + r.x * TAU)), 0.);
   }
   return p;
 }
@@ -436,25 +495,25 @@ vec3 paint(float s, float when, vec2 p, vec4 r, float i) {
 }
 
 void main() {
-  // Four columns of the mesh make a small square, closed at both ends.
-  float column = floor(qt_MultiTexCoord0.x * 31999. + .5);
-  float n = floor(column / 4.), part = column - n * 4.;
-  vec2 corner = vec2(part < 1.5 ? -1. : 1., part < .5 || part > 2.5 ? 0. : qt_MultiTexCoord0.y * 2. - 1.);
-  n = first + n * stride;
+  // Three columns of the mesh make a diamond around the dot, closed at both ends, so
+  // nothing shows between one and the next.
+  vec2 cell = split(floor(qt_MultiTexCoord0.x * 23999. + .5), 3.);
+  vec2 corner = 1.41422 * vec2(cell.y - 1., abs(cell.y - 1.) > .5 ? 0. : qt_MultiTexCoord0.y * 2. - 1.);
+  float n = first + cell.x * stride;
   float when = mod(clock - lag + LOOP, LOOP);
 
   vec4 r = scatter(n);
-  float letters_wide = min(.8 * view.x / view.y, 1.9);
-  vec2 at = target(n), home = (at - .5) * vec2(letters_wide, letters_wide / 4.265168539325843);
+  vec2 at = target(n), home = (at - .5) * word_wide() * vec2(1., 1. / 4.265168539325843);
 
   letter = whose(at.x);
   vec4 now = place(when, n, r, home, at.x);
+  float spread = facing;       // Before the trail works out its own
   vec2 p = now.xy;
   // Halos don't stretch, so they skip the second position.
   vec2 trail = kind > 1.5 ? vec2(0.) : p - place(when - .05, n, r, home, at.x).xy;
   vec2 moment = current(when);
   float s = moment.x, local = moment.y;
-  float e = effect(s, local), light = e * glow(s, local, p, r, n / COUNT);
+  float e = effect(s, local), light = e > 0. ? e * glow(s, local, p, r, n / COUNT) : 0.;
 
   // A dot that stretches the way it flies, and grows with the light.
   float size = mix(.0019, .0017 + .0011 * r.z, now.w) * clamp(1. - 1.1 * now.z, .55, 1.6) * (1. + .7 * light);
@@ -477,8 +536,8 @@ void main() {
   shade = mix(shade, .7 + .3 * r.w, now.w);
   // While a light is on, the rest dims to let it show.
   shade = min(shade * mix(1., .55, e) + .75 * light, 1.);
-  // Edge on, a letter's dots pile up: each dims, so they don't add up to white.
-  shade *= mix(.09, 1., facing);
+  // Where a letter's dots pile up, each dims, so they don't add up to white.
+  shade *= mix(.09, 1., spread);
   shape = 0.;
 
   if (kind > 1.5) {
@@ -491,7 +550,7 @@ void main() {
     } else {                   // A halo around whatever is lit
       shape = 1.;
       stretch = vec2(light > .03 ? .017 : 0.);
-      shade = .16 * light * facing;
+      shade = .16 * light * spread;
     }
   } else if (kind > .5) {      // An echo: the figure a moment ago, fading
     shade *= .55 * (1. - lag / .8) * mix(.5, .5 + dice(s, 7.), e);
