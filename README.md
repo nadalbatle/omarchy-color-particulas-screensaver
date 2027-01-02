@@ -80,6 +80,8 @@ None beyond Omarchy itself. It makes no network requests. The plugin runs one co
 ./build-shaders.sh --check
 ```
 
+GitHub runs the same check on every push, in a clean Arch Linux container with that version of `qsb`, and fails if a single byte differs. The results for each commit are under [Actions](https://github.com/nadalbatle/omarchy-color-particulas-screensaver/actions/workflows/shaders.yml).
+
 Another version of `qsb` may produce different bytes from the same source. The script is only for development; neither the screensaver nor the plugin runs it.
 
 ## License
